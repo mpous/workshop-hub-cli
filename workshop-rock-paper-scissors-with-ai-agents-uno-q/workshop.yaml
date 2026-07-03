@@ -1,0 +1,17 @@
+title: Rock Paper Scissors with AI Agents
+event: Imagine Innovators 2026
+date: '2026-05-20'
+duration: 1-2 hours
+slides_url: https://docs.google.com/presentation/d/abc123
+topics:
+- Computer Vision
+- AI Agents / Skills
+- Vibecoding
+hardware: Arduino UNO Q
+presenters: Marc (Edge Impulse), Leo (Arduino)
+edge_impulse_project: https://studio.edgeimpulse.com/public/12345
+description: Vibecode an RPS game on Arduino UNO Q using Claude Code and an Edge Impulse
+  skill.
+repo_name: workshop-rock-paper-scissors-with-ai-agents-uno-q
+generated_by: workshop-init
+generated_at: '2026-07-03T05:58:03'
