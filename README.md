@@ -143,14 +143,18 @@ This hub is a living document.
 
 ```bash
 pip install pyyaml questionary   # first time only
+git pull                         # bring the hub up to date first
 python workshop_init.py
 ```
 
+The tool refuses to run if your local hub is behind `origin` — otherwise
+you would silently overwrite catalog rows someone else just added.
 Answer the prompts (arrow keys, mostly). The tool creates a new
 `workshop-<slug>/` subdirectory with `workshop.yaml`, a scaffolded
-`README.md`, `docs/notion-page.md`, `slides/README.md`, and `src/`.
-It then rebuilds the two catalog tables above from every
-`workshop-*/workshop.yaml` in the repo.
+`README.md` (with your learning goals and materials pre-filled),
+`docs/notion-page.md`, `slides/README.md`, and `src/`. It then rebuilds
+the two catalog tables above from every `workshop-*/workshop.yaml` in
+the repo.
 
 Commit from the hub root:
 

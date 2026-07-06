@@ -10,6 +10,7 @@ Usage:
     python workshop_init.py --refresh-hub  # rebuild hub README tables only
     python workshop_init.py --regenerate   # re-render one workshop from its workshop.yaml
     python workshop_init.py --dry-run      # preview without writing
+    python workshop_init.py --skip-git-check   # bypass the "is hub current?" check
 
 Dependencies:
     Required: pyyaml
@@ -20,6 +21,7 @@ import argparse
 import datetime
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -73,6 +75,21 @@ AUDIENCE_OPTIONS = [
     "Beginners & Intermediate",
     "Intermediate",
     "Advanced",
+]
+
+MATERIAL_OPTIONS = [
+    "Rubber ducks",
+    "USB camera / webcam",
+    "USB microphone",
+    "USB hub",
+    "Accelerometer",
+    "Modulino",
+    "Breadboard",
+    "Jumper wires",
+    "MicroSD card",
+    "Power bank",
+    "Edge Impulse stickers",
+    "Edge Impulse socks",
 ]
 
 # Per-workshop README metadata block
@@ -162,6 +179,116 @@ def find_hub_root(start: Path) -> Path:
     return start
 
 
+def _git(args, cwd):
+    return subprocess.run(["git", *args], cwd=str(cwd),
+                          capture_output=True, text=True)
+
+
+def ensure_hub_is_current(hub_root: Path):
+    """Refuse to scaffold when the hub is behind or diverged from origin.
+
+    A DevRel scaffolding on top of a stale hub would clobber catalog rows
+    added by teammates. Read-only check: fetch, compare local HEAD to the
+    tracking branch, exit if we are not strictly up to date.
+    """
+    if not (hub_root / ".git").exists():
+        print("  (no .git — skipping freshness check)")
+        return
+
+    fetch = _git(["fetch", "--quiet"], hub_root)
+    if fetch.returncode != 0:
+        print("  ! git fetch failed — continuing anyway (offline?)")
+        if fetch.stderr.strip():
+            print(f"    {fetch.stderr.strip()}")
+        return
+
+    upstream = _git(["rev-parse", "--abbrev-ref", "@{u}"], hub_root)
+    if upstream.returncode != 0:
+        print("  (no upstream configured — skipping freshness check)")
+        return
+
+    counts = _git(["rev-list", "--left-right", "--count", "HEAD...@{u}"],
+                  hub_root)
+    if counts.returncode != 0:
+        print("  ! could not compare with upstream — continuing")
+        return
+
+    try:
+        ahead_str, behind_str = counts.stdout.split()
+        behind = int(behind_str)
+    except (ValueError, IndexError):
+        print("  ! unexpected git output — continuing")
+        return
+
+    if behind == 0:
+        return
+
+    branch = _git(["rev-parse", "--abbrev-ref", "HEAD"], hub_root
+                  ).stdout.strip() or "HEAD"
+    remote_branch = upstream.stdout.strip()
+    sys.exit(
+        f"\n[x] Local hub is {behind} commit(s) behind {remote_branch}.\n"
+        f"    Another DevRel likely added workshops since your last pull.\n"
+        f"    Refusing to scaffold — you would clobber their catalog rows.\n\n"
+        f"    Fix:  git pull --ff-only\n"
+        f"    Then re-run this tool.\n"
+        f"    Bypass (not recommended):  --skip-git-check\n"
+    )
+
+
+# ============================================================
+# COMPOUND PROMPTS
+# ============================================================
+
+def ask_int(message, default=1):
+    while True:
+        raw = ask_text(message, default=str(default))
+        raw = (raw or "").strip()
+        if not raw:
+            return default
+        if raw.isdigit() and int(raw) > 0:
+            return int(raw)
+        print("  Please enter a positive integer.")
+
+
+def ask_materials():
+    """Multi-select preset materials + free-text additions + qty per item.
+    Returns a list of {"name": str, "qty": int}."""
+    picked = ask_checkbox(
+        "Materials needed for the workshop (per 20 attendees):",
+        MATERIAL_OPTIONS)
+
+    extra = ask_text(
+        "Any other materials? (comma-separated, or blank):")
+    if extra:
+        picked += [x.strip() for x in extra.split(",") if x.strip()]
+
+    if not picked:
+        return []
+
+    print("\n  Quantities (per 20 attendees, Enter for 1):")
+    materials = []
+    for name in picked:
+        qty = ask_int(f"  Qty of '{name}':", default=1)
+        materials.append({"name": name, "qty": qty})
+    return materials
+
+
+def ask_learning_goals():
+    """Prompt for one goal at a time until the user submits an empty line.
+    Returns a list of strings."""
+    print("\n  Learning goals — what will attendees be able to do by the end?")
+    print("  (Enter one goal per prompt. Leave empty to finish.)")
+    goals = []
+    while True:
+        n = len(goals) + 1
+        goal = ask_text(f"  Goal #{n} (empty to finish):").strip()
+        if not goal:
+            break
+        goals.append(goal)
+    return goals
+
+
 # ============================================================
 # INTERVIEW
 # ============================================================
@@ -173,9 +300,6 @@ def run_interview():
     while not title:
         title = ask_text("Workshop title (required):")
 
-    event = ask_text("Event name (e.g. 'MWC 2026 Talent Arena'):")
-    date = ask_text("Date (YYYY-MM-DD):",
-                    default=datetime.date.today().isoformat())
     duration = ask_select("How long is the workshop?", DURATIONS,
                           default=DURATIONS[0])
     slides = ask_text("Slide deck URL (Google Slides/Docs, or blank):")
@@ -193,10 +317,20 @@ def run_interview():
     audience = ask_select("Target audience:", AUDIENCE_OPTIONS,
                           default=AUDIENCE_OPTIONS[0])
 
+    materials = ask_materials()
+    learning_goals = ask_learning_goals()
+
     presenters = ask_text(
         "Presenters (e.g. 'Marc (Edge Impulse), Leo (Arduino)'):")
     ei_project = ask_text("Public Edge Impulse project URL (or blank):")
     description = ask_text("One-sentence description of the workshop:")
+
+    # Event details go last: they are per-delivery, not per-template.
+    print("\n  Event details (leave blank if this is a template, not a "
+          "specific delivery):")
+    event = ask_text("  Event name (e.g. 'MWC 2026 Talent Arena'):")
+    date = ask_text("  Date (YYYY-MM-DD):",
+                    default=datetime.date.today().isoformat())
 
     repo_name = suggest_repo_name(title, hardware)
     repo_name = ask_text("Folder name:", default=repo_name)
@@ -210,6 +344,8 @@ def run_interview():
         "topics": topics,
         "hardware": hardware,
         "audience": audience,
+        "materials": materials,
+        "learning_goals": learning_goals,
         "presenters": presenters,
         "edge_impulse_project": ei_project,
         "description": description,
@@ -223,6 +359,24 @@ def run_interview():
 # PER-WORKSHOP RENDERERS
 # ============================================================
 
+def _render_learning_goals(goals):
+    if not goals:
+        return ("1. _...\n2. _...\n3. _...\n")
+    return "\n".join(f"{i}. {g}" for i, g in enumerate(goals, 1)) + "\n"
+
+
+def _render_materials_table(materials):
+    header = "| Qty | Item | Notes |\n|---|---|---|"
+    if not materials:
+        return f"{header}\n|   |   |   |"
+    rows = []
+    for m in materials:
+        name = m.get("name") if isinstance(m, dict) else str(m)
+        qty = m.get("qty", "") if isinstance(m, dict) else ""
+        rows.append(f"| {qty} | {name} |   |")
+    return "\n".join([header, *rows])
+
+
 def render_readme(meta):
     topics_str = ", ".join(meta["topics"]) if meta["topics"] else "—"
     slides_line = (f"[Slides]({meta['slides_url']})"
@@ -231,6 +385,8 @@ def render_readme(meta):
                if meta["edge_impulse_project"]
                else "Edge Impulse Project: _to be added_")
     audience = meta.get("audience", "Beginners")
+    goals_block = _render_learning_goals(meta.get("learning_goals") or [])
+    materials_table = _render_materials_table(meta.get("materials") or [])
 
     return f"""# {meta['title']}
 
@@ -261,10 +417,7 @@ on their own phone in 60 minutes."_
 
 **Learning Objectives.** By the end of this workshop, attendees will be able to:
 
-1. ...
-2. ...
-3. ...
-
+{goals_block}
 **Prerequisites**
 
 - Free [Edge Impulse](https://studio.edgeimpulse.com) account
@@ -273,9 +426,7 @@ on their own phone in 60 minutes."_
 
 ## Physical Requirements (per 20 attendees)
 
-| Qty | Item | Notes |
-|---|---|---|
-|   |   |   |
+{materials_table}
 
 ## Playbook (Timeline)
 
@@ -497,10 +648,16 @@ def main():
                              "workshop-*/workshop.yaml files")
     parser.add_argument("--dry-run", action="store_true",
                         help="Preview without writing files")
+    parser.add_argument("--skip-git-check", action="store_true",
+                        help="Skip the 'is hub up to date with origin?' check")
     args = parser.parse_args()
 
+    hub_root = find_hub_root(Path.cwd())
+    if not args.skip_git_check:
+        print(f"[i] Checking hub is up to date with origin at {hub_root} …")
+        ensure_hub_is_current(hub_root)
+
     if args.refresh_hub:
-        hub_root = find_hub_root(Path.cwd())
         print(f"Refreshing hub catalog at {hub_root} …")
         refresh_hub_readme(hub_root, dry_run=args.dry_run)
         return
@@ -524,7 +681,6 @@ def main():
         return
 
     meta = run_interview()
-    hub_root = find_hub_root(Path.cwd())
     print(f"\nCreating {meta['repo_name']}/ inside {hub_root} …")
     repo_path = write_repo(meta, base_dir=hub_root, dry_run=args.dry_run)
 
