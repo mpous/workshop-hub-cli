@@ -1,0 +1,24 @@
+title: 'Computer Vision with Arduino UNO Q and Edge Impulse
+
+  '
+event: Talent Arena Upskilling Week
+date: '2026-07-01'
+duration: Longer than 2 hours
+slides_url: https://bit.ly/summer-ta26
+topics: []
+hardware: Arduino UNO Q
+audience: Beginners & Intermediate
+presenters: Marc (Edge Impulse)
+edge_impulse_project: https://edgeimp.com/ta-july26
+description: 'Join an interactive and practical workshop to explore Computer Vision
+  at the edge using Edge Impulse and Arduino UNO Q. You will learn how to collect
+  data and train an object detection model to filter events in real time. No prior
+  experience in Machine Learning is required. Bring your laptop, your mobile phone
+  and your curiosity! By the end of the workshop, participants will have built a complete
+  object detection system running locally on the Arduino UNO Q.
+
+
+  '
+repo_name: workshop-computer-vision-with-arduino-uno-q
+generated_by: workshop-init
+generated_at: '2026-07-06T17:28:58'
