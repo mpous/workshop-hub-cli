@@ -92,9 +92,20 @@ MATERIAL_OPTIONS = [
     "Edge Impulse socks",
 ]
 
+WORKSHOP_GOAL_OPTIONS = [
+    "Awareness",
+    "Signups",
+    "Credibility",
+    "Retention",
+    "Community engagement",
+    "Product feedback",
+]
+
 # Per-workshop README metadata block
 MARKER_START = "<!-- workshop-init:start -->"
 MARKER_END = "<!-- workshop-init:end -->"
+DELIVERIES_MARKER_START = "<!-- workshop-init:deliveries:start -->"
+DELIVERIES_MARKER_END = "<!-- workshop-init:deliveries:end -->"
 
 # Hub README catalog blocks
 HUB_MARKER_START_U60 = "<!-- workshops:under-60:start -->"
@@ -274,19 +285,43 @@ def ask_materials():
     return materials
 
 
-def ask_learning_goals():
-    """Prompt for one goal at a time until the user submits an empty line.
+def ask_multi_line(header, item_label, hint=None):
+    """Prompt for one item at a time until the user submits an empty line.
     Returns a list of strings."""
-    print("\n  Learning goals — what will attendees be able to do by the end?")
-    print("  (Enter one goal per prompt. Leave empty to finish.)")
-    goals = []
+    print(f"\n  {header}")
+    if hint:
+        print(f"  {hint}")
+    print("  (Enter one per prompt. Leave empty to finish.)")
+    items = []
     while True:
-        n = len(goals) + 1
-        goal = ask_text(f"  Goal #{n} (empty to finish):").strip()
-        if not goal:
+        n = len(items) + 1
+        val = ask_text(f"  {item_label} #{n} (empty to finish):").strip()
+        if not val:
             break
-        goals.append(goal)
-    return goals
+        items.append(val)
+    return items
+
+
+def ask_learning_goals():
+    return ask_multi_line(
+        header="Learning goals — what will attendees be able to do by the end?",
+        item_label="Goal")
+
+
+def ask_ideal_audience():
+    return ask_multi_line(
+        header="Ideal audience — who is this workshop for?",
+        item_label="Audience line",
+        hint="e.g. 'Embedded developers curious about ML', 'Students', "
+             "'Data scientists new to MCUs'")
+
+
+def ask_prerequisites():
+    return ask_multi_line(
+        header="Prerequisites — what should attendees bring / install?",
+        item_label="Prerequisite",
+        hint="e.g. 'BYO laptop with Chrome/Firefox', 'Install Arduino App "
+             "Lab', 'Working microphone and webcam'")
 
 
 # ============================================================
@@ -296,59 +331,96 @@ def ask_learning_goals():
 def run_interview():
     print("\n[*] Edge Impulse Workshop Hub — new workshop\n" + "=" * 48)
 
+    # --- The basics ---
+    print("\n--- The basics ---")
     title = ask_text("Workshop title:")
     while not title:
         title = ask_text("Workshop title (required):")
 
     duration = ask_select("How long is the workshop?", DURATIONS,
                           default=DURATIONS[0])
-    slides = ask_text("Slide deck URL (Google Slides/Docs, or blank):")
+    hardware = ask_select("Primary hardware used:", HARDWARE_OPTIONS,
+                          default=HARDWARE_OPTIONS[0])
+    if hardware.startswith("Other"):
+        hardware = ask_text("Hardware name:")
+
     topics = ask_checkbox("Topics covered (select all that apply):",
                           TOPIC_OPTIONS)
     extra_topics = ask_text("Any other topics? (comma-separated, or blank):")
     if extra_topics:
         topics += [t.strip() for t in extra_topics.split(",") if t.strip()]
 
-    hardware = ask_select("Primary hardware used:", HARDWARE_OPTIONS,
-                          default=HARDWARE_OPTIONS[0])
-    if hardware.startswith("Other"):
-        hardware = ask_text("Hardware name:")
-
-    audience = ask_select("Target audience:", AUDIENCE_OPTIONS,
+    audience = ask_select("Target audience level:", AUDIENCE_OPTIONS,
                           default=AUDIENCE_OPTIONS[0])
+    capacity = ask_int("Capacity (max attendees per run):", default=20)
 
-    materials = ask_materials()
+    # --- What attendees walk away with ---
+    print("\n--- What attendees walk away with ---")
+    outcome = ask_text(
+        "Outcome (one sentence, e.g. 'Every attendee trains and deploys "
+        "two models on their phone'):")
     learning_goals = ask_learning_goals()
+    workshop_goals = ask_checkbox(
+        "Workshop goals for Edge Impulse (why are we running this?):",
+        WORKSHOP_GOAL_OPTIONS)
+    extra_goals = ask_text(
+        "Any other workshop goals? (comma-separated, or blank):")
+    if extra_goals:
+        workshop_goals += [g.strip() for g in extra_goals.split(",")
+                           if g.strip()]
 
-    presenters = ask_text(
-        "Presenters (e.g. 'Marc (Edge Impulse), Leo (Arduino)'):")
-    ei_project = ask_text("Public Edge Impulse project URL (or blank):")
+    # --- Who is it for, what do they need ---
+    print("\n--- Who is it for, what do they need ---")
+    ideal_audience = ask_ideal_audience()
+    prerequisites = ask_prerequisites()
+    materials = ask_materials()
+
+    # --- Content & links ---
+    print("\n--- Content & links ---")
     description = ask_text("One-sentence description of the workshop:")
+    slides = ask_text("Slide deck URL (Google Slides/Docs, or blank):")
+    ei_project = ask_text("Public Edge Impulse project URL (or blank):")
+    github_url = ask_text(
+        "External GitHub URL (only if the code lives outside this hub):")
+    signup_url = ask_text(
+        "Signup / activity-tracking short link (e.g. edgeimp.com/…):")
 
-    # Event details go last: they are per-delivery, not per-template.
-    print("\n  Event details (leave blank if this is a template, not a "
-          "specific delivery):")
+    # --- Ownership ---
+    print("\n--- Ownership ---")
+    maintainers = ask_text(
+        "Creators / Maintainers (e.g. 'Marc (Edge Impulse), Leo (Arduino)'):")
+
+    # --- Delivery (optional — templates can leave this blank) ---
+    print("\n--- Delivery (optional, leave blank if this is a template) ---")
     event = ask_text("  Event name (e.g. 'MWC 2026 Talent Arena'):")
-    date = ask_text("  Date (YYYY-MM-DD):",
-                    default=datetime.date.today().isoformat())
+    date_default = datetime.date.today().isoformat() if event else ""
+    date = ask_text("  Date (YYYY-MM-DD):", default=date_default)
+    deliveries = [{"event": event, "date": date}] if event else []
 
+    # --- Housekeeping ---
     repo_name = suggest_repo_name(title, hardware)
     repo_name = ask_text("Folder name:", default=repo_name)
 
     return {
         "title": title,
-        "event": event,
-        "date": date,
         "duration": duration,
-        "slides_url": slides,
-        "topics": topics,
         "hardware": hardware,
+        "topics": topics,
         "audience": audience,
-        "materials": materials,
+        "capacity": capacity,
+        "outcome": outcome,
         "learning_goals": learning_goals,
-        "presenters": presenters,
-        "edge_impulse_project": ei_project,
+        "workshop_goals": workshop_goals,
+        "ideal_audience": ideal_audience,
+        "prerequisites": prerequisites,
+        "materials": materials,
         "description": description,
+        "slides_url": slides,
+        "edge_impulse_project": ei_project,
+        "github_url": github_url,
+        "signup_url": signup_url,
+        "maintainers": maintainers,
+        "deliveries": deliveries,
         "repo_name": repo_name,
         "generated_by": "workshop-init",
         "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -365,6 +437,12 @@ def _render_learning_goals(goals):
     return "\n".join(f"{i}. {g}" for i, g in enumerate(goals, 1)) + "\n"
 
 
+def _render_bullets(items, placeholder="- _..."):
+    if not items:
+        return placeholder + "\n"
+    return "\n".join(f"- {x}" for x in items) + "\n"
+
+
 def _render_materials_table(materials):
     header = "| Qty | Item | Notes |\n|---|---|---|"
     if not materials:
@@ -377,16 +455,67 @@ def _render_materials_table(materials):
     return "\n".join([header, *rows])
 
 
+def _render_deliveries_table(deliveries):
+    header = "| Event | Date |\n|---|---|"
+    if not deliveries:
+        return f"{header}\n| _(not yet delivered)_ | — |"
+    rows = []
+    for d in deliveries:
+        if isinstance(d, dict):
+            event = d.get("event") or "—"
+            date = d.get("date") or "—"
+        else:
+            event, date = str(d), "—"
+        rows.append(f"| {event} | {date} |")
+    return "\n".join([header, *rows])
+
+
+def _maintainers_of(meta):
+    """Accept either 'maintainers' (new) or 'presenters' (legacy)."""
+    return meta.get("maintainers") or meta.get("presenters") or ""
+
+
+def _deliveries_of(meta):
+    """Accept 'deliveries' (new) or fall back to legacy top-level event/date."""
+    deliveries = meta.get("deliveries")
+    if deliveries:
+        return deliveries
+    legacy_event = meta.get("event")
+    if legacy_event:
+        return [{"event": legacy_event, "date": meta.get("date") or ""}]
+    return []
+
+
 def render_readme(meta):
     topics_str = ", ".join(meta["topics"]) if meta["topics"] else "—"
-    slides_line = (f"[Slides]({meta['slides_url']})"
-                   if meta["slides_url"] else "Slides: _to be added_")
-    ei_line = (f"[Edge Impulse Project]({meta['edge_impulse_project']})"
-               if meta["edge_impulse_project"]
-               else "Edge Impulse Project: _to be added_")
+    slides_line = (f"[{meta['slides_url']}]({meta['slides_url']})"
+                   if meta.get("slides_url") else "_to be added_")
+    ei_line = (f"[{meta['edge_impulse_project']}]"
+               f"({meta['edge_impulse_project']})"
+               if meta.get("edge_impulse_project") else "_to be added_")
+    github_line = (f"[{meta['github_url']}]({meta['github_url']})"
+                   if meta.get("github_url")
+                   else "_(code lives in this folder)_")
+    signup_line = (f"[{meta['signup_url']}]({meta['signup_url']})"
+                   if meta.get("signup_url") else "_to be added_")
+
     audience = meta.get("audience", "Beginners")
+    capacity = meta.get("capacity") or "—"
+    outcome = meta.get("outcome") or "_(add the one-line outcome here)_"
+    maintainers = _maintainers_of(meta) or "—"
+
+    workshop_goals = meta.get("workshop_goals") or []
+    workshop_goals_str = ", ".join(workshop_goals) if workshop_goals else "—"
+
     goals_block = _render_learning_goals(meta.get("learning_goals") or [])
+    ideal_audience_block = _render_bullets(meta.get("ideal_audience") or [])
+    prerequisites_block = _render_bullets(
+        meta.get("prerequisites") or [],
+        placeholder=f"- Free [Edge Impulse](https://studio.edgeimpulse.com) "
+                    f"account\n- {meta['hardware']}",
+    )
     materials_table = _render_materials_table(meta.get("materials") or [])
+    deliveries_table = _render_deliveries_table(_deliveries_of(meta))
 
     return f"""# {meta['title']}
 
@@ -395,34 +524,33 @@ def render_readme(meta):
 
 | Field | Value |
 |---|---|
-| **Event** | {meta['event'] or '—'} |
-| **Date** | {meta['date']} |
 | **Duration** | {meta['duration']} |
 | **Audience** | {audience} |
+| **Capacity** | {capacity} |
 | **Hardware** | {meta['hardware']} |
 | **Topics** | {topics_str} |
-| **Presenters** | {meta['presenters'] or '—'} |
-
-[Slides] {slides_line}
-[Project] {ei_line}
+| **Creators / Maintainers** | {maintainers} |
+| **Outcome** | {outcome} |
+| **Workshop goal (Edge Impulse)** | {workshop_goals_str} |
+| **Signup link** | {signup_line} |
+| **Edge Impulse project** | {ei_line} |
+| **GitHub** | {github_line} |
+| **Slides** | {slides_line} |
 {MARKER_END}
 
-## One-liner for organizers
+## Objectives
 
-_Describe in one sentence what attendees walk away with. Example:
-"Attendees go from zero ML knowledge to a working object detector running
-on their own phone in 60 minutes."_
-
-## Objectives & Audience
-
-**Learning Objectives.** By the end of this workshop, attendees will be able to:
+**Learning objectives.** By the end of this workshop, attendees will be able to:
 
 {goals_block}
-**Prerequisites**
 
-- Free [Edge Impulse](https://studio.edgeimpulse.com) account
-- {meta['hardware']}
-- _Add browser / OS / other prerequisites here_
+## Ideal Audience
+
+{ideal_audience_block}
+
+## Prerequisites
+
+{prerequisites_block}
 
 ## Physical Requirements (per 20 attendees)
 
@@ -454,6 +582,12 @@ on their own phone in 60 minutes."_
 - [Edge Impulse Documentation](https://docs.edgeimpulse.com)
 - [Edge Impulse Forum](https://forum.edgeimpulse.com)
 
+## Delivered at
+
+{DELIVERIES_MARKER_START}
+{deliveries_table}
+{DELIVERIES_MARKER_END}
+
 ## License
 
 Apache 2.0 (code) / CC-BY 4.0 (content)
@@ -463,17 +597,23 @@ Apache 2.0 (code) / CC-BY 4.0 (content)
 def render_notion_page(meta):
     topics_str = ", ".join(meta["topics"]) if meta["topics"] else "—"
     audience = meta.get("audience", "Beginners")
+    deliveries = _deliveries_of(meta)
+    latest = deliveries[-1] if deliveries else {}
     return f"""# {meta['title']}
 
-**Event:** {meta['event'] or '—'}
-**Date:** {meta['date']}
 **Duration:** {meta['duration']}
 **Audience:** {audience}
+**Capacity:** {meta.get('capacity') or '—'}
 **Hardware:** {meta['hardware']}
 **Topics:** {topics_str}
-**Presenters:** {meta['presenters'] or '—'}
-**Slides:** {meta['slides_url'] or '—'}
-**Edge Impulse Project:** {meta['edge_impulse_project'] or '—'}
+**Creators / Maintainers:** {_maintainers_of(meta) or '—'}
+**Outcome:** {meta.get('outcome') or '—'}
+**Slides:** {meta.get('slides_url') or '—'}
+**Edge Impulse Project:** {meta.get('edge_impulse_project') or '—'}
+**GitHub:** {meta.get('github_url') or '—'}
+**Signup link:** {meta.get('signup_url') or '—'}
+**Latest delivery:** {latest.get('event', '—') if latest else '—'} \
+({latest.get('date', '—') if latest else '—'})
 **Folder:** ./{meta['repo_name']}/
 
 ---
@@ -483,7 +623,7 @@ def render_notion_page(meta):
 
 
 def render_slides_readme(meta):
-    if meta["slides_url"]:
+    if meta.get("slides_url"):
         return (f"# Slides\n\nThe slide deck lives here:\n\n"
                 f"-> {meta['slides_url']}\n\n"
                 f"Export a PDF copy into this folder for offline access.\n")
@@ -520,10 +660,15 @@ def render_catalog_row(meta):
     folder = (meta.get("repo_name") or "").strip() or "—"
     title = meta.get("title") or "—"
     workshop_cell = f"[{title}](./{folder}/)" if folder != "—" else title
+
+    deliveries = _deliveries_of(meta)
+    latest = deliveries[-1] if deliveries else {}
+    latest_event = (latest.get("event") if latest else "") or "—"
+
     return "| {workshop} | {topics} | {event} | {audience} | {hardware} | {repo} |".format(
         workshop=workshop_cell,
         topics=render_topics_cell(meta.get("topics") or []),
-        event=meta.get("event") or "—",
+        event=latest_event,
         audience=meta.get("audience") or "Beginners",
         hardware=meta.get("hardware") or "—",
         repo=f"[Folder](./{folder}/)" if folder != "—" else "—",
@@ -592,14 +737,27 @@ def refresh_hub_readme(hub_root: Path, dry_run=False):
 # ============================================================
 
 def update_readme_block(existing, meta):
-    """Regenerate only the metadata block, preserving manual edits."""
+    """Regenerate the metadata and deliveries marker blocks; leave
+    everything else alone so hand-edited sections survive regeneration."""
     fresh = render_readme(meta)
-    fresh_block = fresh.split(MARKER_START)[1].split(MARKER_END)[0]
-    if MARKER_START in existing and MARKER_END in existing:
-        pre = existing.split(MARKER_START)[0]
-        post = existing.split(MARKER_END)[1]
-        return pre + MARKER_START + fresh_block + MARKER_END + post
-    return fresh
+
+    result = existing
+    for start, end in ((MARKER_START, MARKER_END),
+                       (DELIVERIES_MARKER_START, DELIVERIES_MARKER_END)):
+        try:
+            fresh_body = fresh.split(start, 1)[1].split(end, 1)[0]
+        except IndexError:
+            continue
+        if start in result and end in result:
+            replaced = _replace_block(result, start, end, fresh_body.strip("\n"))
+            if replaced is not None:
+                result = replaced
+
+    # If the existing README had no metadata marker at all, fall back to
+    # a full rewrite so the new template gets in.
+    if MARKER_START not in existing:
+        return fresh
+    return result
 
 
 def write_repo(meta, base_dir=None, dry_run=False):
