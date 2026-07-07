@@ -107,6 +107,9 @@ MARKER_END = "<!-- workshop-init:end -->"
 DELIVERIES_MARKER_START = "<!-- workshop-init:deliveries:start -->"
 DELIVERIES_MARKER_END = "<!-- workshop-init:deliveries:end -->"
 
+# Every workshop lives inside <hub_root>/workshops/<repo_name>/
+WORKSHOPS_DIR = "workshops"
+
 # Hub README catalog blocks
 HUB_MARKER_START_U60 = "<!-- workshops:under-60:start -->"
 HUB_MARKER_END_U60 = "<!-- workshops:under-60:end -->"
@@ -614,7 +617,7 @@ def render_notion_page(meta):
 **Signup link:** {meta.get('signup_url') or '—'}
 **Latest delivery:** {latest.get('event', '—') if latest else '—'} \
 ({latest.get('date', '—') if latest else '—'})
-**Folder:** ./{meta['repo_name']}/
+**Folder:** ./{WORKSHOPS_DIR}/{meta['repo_name']}/
 
 ---
 
@@ -628,7 +631,7 @@ def render_slides_readme(meta):
                 f"-> {meta['slides_url']}\n\n"
                 f"Export a PDF copy into this folder for offline access.\n")
     return ("# Slides\n\nAdd the slide deck link to `workshop.yaml` "
-            "and re-run `python ../workshop_init.py --regenerate`.\n")
+            "and re-run `python ../../workshop_init.py --regenerate`.\n")
 
 
 # ============================================================
@@ -637,7 +640,8 @@ def render_slides_readme(meta):
 
 def load_workshops(hub_root: Path):
     workshops = []
-    for yaml_path in sorted(hub_root.glob("workshop-*/workshop.yaml")):
+    pattern = f"{WORKSHOPS_DIR}/workshop-*/workshop.yaml"
+    for yaml_path in sorted(hub_root.glob(pattern)):
         try:
             meta = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
         except Exception as e:
@@ -659,7 +663,8 @@ def render_topics_cell(topics):
 def render_catalog_row(meta):
     folder = (meta.get("repo_name") or "").strip() or "—"
     title = meta.get("title") or "—"
-    workshop_cell = f"[{title}](./{folder}/)" if folder != "—" else title
+    href = f"./{WORKSHOPS_DIR}/{folder}/"
+    workshop_cell = f"[{title}]({href})" if folder != "—" else title
 
     deliveries = _deliveries_of(meta)
     latest = deliveries[-1] if deliveries else {}
@@ -671,7 +676,7 @@ def render_catalog_row(meta):
         event=latest_event,
         audience=meta.get("audience") or "Beginners",
         hardware=meta.get("hardware") or "—",
-        repo=f"[Folder](./{folder}/)" if folder != "—" else "—",
+        repo=f"[Folder]({href})" if folder != "—" else "—",
     )
 
 
@@ -763,7 +768,7 @@ def update_readme_block(existing, meta):
 def write_repo(meta, base_dir=None, dry_run=False):
     if base_dir is None:
         base_dir = find_hub_root(Path.cwd())
-    repo = Path(base_dir) / meta["repo_name"]
+    repo = Path(base_dir) / WORKSHOPS_DIR / meta["repo_name"]
 
     files = {
         repo / "workshop.yaml": yaml.dump(meta, sort_keys=False,
@@ -828,7 +833,9 @@ def main():
         original_repo_name = meta.get("repo_name", Path.cwd().name)
         meta["repo_name"] = Path.cwd().name
         print("Regenerating from workshop.yaml…")
-        hub_root = find_hub_root(Path.cwd().parent)
+        # find_hub_root walks up until it finds a README with the marker,
+        # so it works from workshops/workshop-xxx/ regardless of depth.
+        hub_root = find_hub_root(Path.cwd())
         write_repo(meta, base_dir=hub_root, dry_run=args.dry_run)
         meta["repo_name"] = original_repo_name
         if not args.dry_run:
@@ -839,7 +846,8 @@ def main():
         return
 
     meta = run_interview()
-    print(f"\nCreating {meta['repo_name']}/ inside {hub_root} …")
+    print(f"\nCreating {WORKSHOPS_DIR}/{meta['repo_name']}/ inside "
+          f"{hub_root} …")
     repo_path = write_repo(meta, base_dir=hub_root, dry_run=args.dry_run)
 
     if not args.dry_run:

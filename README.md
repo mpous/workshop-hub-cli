@@ -10,6 +10,21 @@ Edge Impulse workshops are hands-on sessions that help developers,
 engineers, and makers build real-world Edge AI applications with embedded
 devices using the Edge Impulse platform.
 
+## Repository layout
+
+```
+workshop-hub-cli/
+├── README.md            ← this file (auto-updated catalog tables below)
+├── workshop_init.py     ← scaffolder / catalog refresher
+└── workshops/           ← every workshop lives here
+    └── workshop-<slug>/
+        ├── workshop.yaml
+        ├── README.md
+        ├── docs/
+        ├── slides/
+        └── src/
+```
+
 ## Workshop Philosophy
 
 Two principles drive every workshop:
@@ -70,7 +85,7 @@ regenerate themselves. To rebuild the tables after manual edits, run
 <!-- workshops:over-60:start -->
 | Workshop | Type | Event | Audience | Hardware | GitHub Repo |
 |---|---|---|---|---|---|
-| [Rock Paper Scissors with AI Agents](./workshop-rock-paper-scissors-with-ai-agents-uno-q/) | • Computer Vision<br>• AI Agents / Skills<br>• Vibecoding | Imagine Innovators 2026 | Beginners | Arduino UNO Q | [Folder](./workshop-rock-paper-scissors-with-ai-agents-uno-q/) |
+| [Rock Paper Scissors with AI Agents](./workshops/workshop-rock-paper-scissors-with-ai-agents-uno-q/) | • Computer Vision<br>• AI Agents / Skills<br>• Vibecoding | Imagine Innovators 2026 | Beginners | Arduino UNO Q | [Folder](./workshops/workshop-rock-paper-scissors-with-ai-agents-uno-q/) |
 <!-- workshops:over-60:end -->
 
 ## Logistics
@@ -150,24 +165,25 @@ python workshop_init.py
 The tool refuses to run if your local hub is behind `origin` — otherwise
 you would silently overwrite catalog rows someone else just added.
 Answer the prompts (arrow keys, mostly). The tool creates a new
-`workshop-<slug>/` subdirectory with `workshop.yaml`, a scaffolded
-`README.md` (with your learning goals and materials pre-filled),
-`docs/notion-page.md`, `slides/README.md`, and `src/`. It then rebuilds
-the two catalog tables above from every `workshop-*/workshop.yaml` in
-the repo.
+`workshops/workshop-<slug>/` subdirectory with `workshop.yaml`, a
+scaffolded `README.md` (with your learning goals and materials
+pre-filled), `docs/notion-page.md`, `slides/README.md`, and `src/`. It
+then rebuilds the two catalog tables above from every
+`workshops/workshop-*/workshop.yaml` in the repo.
 
 Commit from the hub root:
 
 ```bash
-git add workshop-<slug> README.md
+git add workshops/workshop-<slug> README.md
 git commit -m "Add workshop: <title>"
 ```
 
-**Editing an existing workshop.** Edit `workshop-<slug>/workshop.yaml`,
-then from inside that folder run:
+**Editing an existing workshop.** Edit
+`workshops/workshop-<slug>/workshop.yaml`, then from inside that folder
+run:
 
 ```bash
-python ../workshop_init.py --regenerate
+python ../../workshop_init.py --regenerate
 ```
 
 This rewrites the metadata block of the workshop README (between
